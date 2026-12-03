@@ -65,6 +65,9 @@ do
 	vim.o.confirm = true
 end
 
+-- Companion config files live next to init.lua in the flake's config directory.
+local config_dir = vim.fs.dirname(debug.getinfo(1, "S").source:sub(2))
+
 -- ============================================================
 -- SECTION 2: KEYMAPS & AUTOCMDS
 -- basic keymaps, basic autocmds
@@ -96,6 +99,10 @@ do
     command! -bang Qa qa<bang>
   ]])
 	vim.keymap.set({ "n", "x", "o" }, "W", "b", { desc = "Previous word" })
+
+	-- [[ Keymap help ]]
+	-- The cheat sheet and its <leader>H mapping live in keymap-help.lua.
+	dofile(config_dir .. "/keymap-help.lua")
 
 	-- Diagnostic Config & Keymaps
 	--  See `:help vim.diagnostic.Opts`
@@ -227,11 +234,7 @@ do
 	-- [[ Colorscheme ]]
 	-- If you want to see what colorschemes are already installed, you can use `:Telescope colorscheme`.
 	-- The colorscheme logic (system style following + hot-reload) lives in colors.lua.
-	local colors_lua = os.getenv("NVIM_COLORS_LUA")
-	if not colors_lua then
-		colors_lua = vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/colors.lua"
-	end
-	dofile(colors_lua)
+	dofile(config_dir .. "/colors.lua")
 
 	-- Highlight todo, notes, etc in comments
 	require("todo-comments").setup({ signs = false })
@@ -1063,7 +1066,8 @@ do
 end
 
 do
-	require("mini.pairs").setup()
+	-- Autopairs, including triple-quote handling, live in pairs.lua.
+	dofile(config_dir .. "/pairs.lua")
 
 	-- vim.keymap.set("n", "<C-S-h>", "<C-w>H", { desc = "Move window to the left" })
 	vim.keymap.set("i", "<C-a>", "<C-o>$", { desc = "jump to end of line" })

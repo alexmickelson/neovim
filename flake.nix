@@ -102,6 +102,7 @@
             diffview-nvim
             multicursor-nvim
           ];
+          configDir = pkgs.lib.cleanSource ./.;
           mkNeovim =
             { followSystemStyle ? false }:
             pkgs.wrapNeovim pkgs.neovim-unwrapped {
@@ -110,8 +111,7 @@
               extraMakeWrapperArgs = nixpkgs.lib.concatStringsSep " " (
                 nixpkgs.lib.optionals followSystemStyle [ "--set NVIM_FOLLOW_SYSTEM_STYLE 1" ]
                 ++ [
-                  "--set NVIM_COLORS_LUA ${./colors.lua}"
-                  ''--add-flags "-u ${./init.lua}"''
+                  ''--add-flags "-u ${configDir}/init.lua"''
                 ]
               );
             };

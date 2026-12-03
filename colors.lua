@@ -1,4 +1,4 @@
-local M = {}
+local Module = {}
 
 local matugen_colorscheme = vim.fn.expand("~/.config/matugen/nvim-colorscheme.lua")
 
@@ -18,7 +18,7 @@ local function apply()
 	end
 end
 
-function M.setup()
+function Module.setup()
 	apply()
 
 	if os.getenv("NVIM_FOLLOW_SYSTEM_STYLE") ~= "1" then
@@ -45,9 +45,9 @@ function M.setup()
 			apply()
 		end, 100)
 	end)
-	M.watcher = watcher
+	Module.watcher = watcher
 end
 
-M.setup()
+Module.setup()
 
-return M
+return Module
