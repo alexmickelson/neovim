@@ -17,8 +17,6 @@ do
 	-- mouse
 	vim.o.mouse = "a" -- mouse mode
 	vim.o.mousescroll = "ver:1,hor:3"
-	vim.keymap.set("n", "<ScrollWheelDown>", "<C-e>")
-	vim.keymap.set("n", "<ScrollWheelUp>", "<C-y>")
 
 	vim.o.showmode = false
 	-- Show the command line only while it is in use; the statusline already
@@ -64,6 +62,8 @@ end
 
 -- Companion config files live next to init.lua in the flake's config directory.
 local config_dir = vim.fs.dirname(debug.getinfo(1, "S").source:sub(2))
+local modules_dir = config_dir .. "/modules"
+local nav = dofile(modules_dir .. "/navigation.lua")
 
 -- ============================================================
 -- SECTION 2: KEYMAPS & AUTOCMDS
@@ -86,20 +86,19 @@ do
 	-- instead of inserting their key names in Insert mode.
 	vim.keymap.set({ "n", "i", "c", "x", "s", "o" }, "<Find>", "<Home>", { desc = "Go to start of line" })
 	vim.keymap.set({ "n", "i", "c", "x", "s", "o" }, "<Select>", "<End>", { desc = "Go to end of line" })
-	vim.keymap.set("n", "<leader>tw", "<cmd>setlocal wrap!<CR>", { desc = "[T]oggle [W]rapping" })
-	vim.keymap.set("n", "<leader>zf", "za", { desc = "Toggle fold under cursor" })
-	vim.keymap.set("n", "<leader>zc", "zM", { desc = "Close all folds" })
-	vim.keymap.set("n", "<leader>zo", "zR", { desc = "Open all folds" })
 	-- capital Q! counts like q!
 	vim.cmd([[
     command! -bang Q q<bang>
     command! -bang Qa qa<bang>
   ]])
-	vim.keymap.set({ "n", "x", "o" }, "W", "b", { desc = "Previous word" })
+	-- :qa refuses if anything is unsaved, so this can't discard work.
+	vim.keymap.set("n", "<C-d>", "<cmd>qa<CR>", { desc = "Quit Neovim" })
 
 	-- [[ Keymap help ]]
-	-- The cheat sheet and its <leader>H mapping live in keymap-help.lua.
-	dofile(config_dir .. "/keymap-help.lua")
+	local keymap_help = dofile(modules_dir .. "/keymap-help.lua")
+	keymap_help.setup({
+		sources = { nav.keymaps },
+	})
 
 	-- Diagnostic Config & Keymaps
 	--  See `:help vim.diagnostic.Opts`
@@ -135,21 +134,6 @@ do
 	-- or just use <C-\><C-n> to exit terminal mode
 	vim.keymap.set("t", "<Esc><Esc>", "<C-\\><C-n>", { desc = "Exit terminal mode" })
 
-	-- Keybinds to make split navigation easier.
-	--  Use CTRL+<hjkl> to switch between windows
-	--
-	--  See `:help wincmd` for a list of all window commands
-	vim.keymap.set("n", "<C-h>", "<C-w><C-h>", { desc = "Move focus to the left window" })
-	vim.keymap.set("n", "<C-l>", "<C-w><C-l>", { desc = "Move focus to the right window" })
-	vim.keymap.set("n", "<C-j>", "<C-w><C-j>", { desc = "Move focus to the lower window" })
-	vim.keymap.set("n", "<C-k>", "<C-w><C-k>", { desc = "Move focus to the upper window" })
-
-	-- NOTE: Some terminals have colliding keymaps or are not able to send distinct keycodes
-	-- vim.keymap.set("n", "<C-S-h>", "<C-w>H", { desc = "Move window to the left" })
-	-- vim.keymap.set("n", "<C-S-l>", "<C-w>L", { desc = "Move window to the right" })
-	-- vim.keymap.set("n", "<C-S-j>", "<C-w>J", { desc = "Move window to the lower" })
-	-- vim.keymap.set("n", "<C-S-k>", "<C-w>K", { desc = "Move window to the upper" })
-
 	-- [[ Basic Autocommands ]]
 	--  See `:help lua-guide-autocommands`
 	local wrap_extensions = {
@@ -168,8 +152,8 @@ do
 		end,
 	})
 
-	-- Clipboard behavior (yank sync + tmux buffer) lives in clipboard.lua.
-	dofile(config_dir .. "/clipboard.lua")
+	-- Clipboard behavior (yank sync + tmux buffer) lives in modules/clipboard.lua.
+	dofile(modules_dir .. "/clipboard.lua")
 end
 
 -- ============================================================
@@ -211,8 +195,8 @@ do
 
 	-- [[ Colorscheme ]]
 	-- If you want to see what colorschemes are already installed, you can use `:Telescope colorscheme`.
-	-- The colorscheme logic (system style following + hot-reload) lives in colors.lua.
-	dofile(config_dir .. "/colors.lua")
+	-- The colorscheme logic (system style following + hot-reload) lives in modules/colors.lua.
+	dofile(modules_dir .. "/colors.lua")
 
 	-- Highlight todo, notes, etc in comments
 	require("todo-comments").setup({ signs = false })
@@ -345,64 +329,9 @@ do
 end
 
 -- ============================================================
--- SECTION 5: SEARCH & NAVIGATION
+-- SECTION 5: SEARCH
 -- Telescope setup, keymaps, LSP picker mappings
 -- ============================================================
-local last_editor_window
-
-local function is_editor_window(winid)
-	if
-		not vim.api.nvim_win_is_valid(winid)
-		or vim.api.nvim_win_get_tabpage(winid) ~= vim.api.nvim_get_current_tabpage()
-		or vim.api.nvim_win_get_config(winid).relative ~= ""
-	then
-		return false
-	end
-
-	local buf = vim.api.nvim_win_get_buf(winid)
-	return vim.bo[buf].filetype ~= "NvimTree" and vim.bo[buf].buftype == ""
-end
-
-local function most_recent_editor_window()
-	if last_editor_window and is_editor_window(last_editor_window) then
-		return last_editor_window
-	end
-
-	for _, winid in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-		if is_editor_window(winid) then
-			return winid
-		end
-	end
-end
-
-local function editor_window_or_split()
-	-- A file chosen from Telescope or the tree should open in the editor,
-	-- rather than in one of Diffview's file or diff panes.
-	local diffview_lib = package.loaded["diffview.lib"]
-	if diffview_lib and diffview_lib.get_current_view() then
-		require("diffview").close()
-	end
-
-	local winid = most_recent_editor_window()
-	if winid then
-		return winid
-	end
-
-	vim.cmd("vnew")
-	return vim.api.nvim_get_current_win()
-end
-
-vim.api.nvim_create_autocmd("WinEnter", {
-	desc = "Remember the most recently focused editor window",
-	group = vim.api.nvim_create_augroup("recent_editor_window", { clear = true }),
-	callback = function()
-		local winid = vim.api.nvim_get_current_win()
-		if is_editor_window(winid) then
-			last_editor_window = winid
-		end
-	end,
-})
-
 do
 	-- [[ Fuzzy Finder (files, lsp, etc) ]]
 	--
@@ -434,7 +363,7 @@ do
 			-- Keep file selections out of terminals, the file tree, and other
 			-- special-purpose windows.
 			get_selection_window = function()
-				return editor_window_or_split()
+				return nav.editor_window_or_split()
 			end,
 		},
 		-- pickers = {}
@@ -480,8 +409,8 @@ do
 
 	vim.keymap.set("n", "<leader>sh", builtin.help_tags, { desc = "[S]earch [H]elp" })
 	vim.keymap.set("n", "<leader>sk", builtin.keymaps, { desc = "[S]earch [K]eymaps" })
-	vim.keymap.set("n", "<leader>sf", builtin.find_files, { desc = "[S]earch [F]iles" })
-	vim.keymap.set("n", "<leader>sF", function()
+	vim.keymap.set("n", "<leader>sF", builtin.find_files, { desc = "[S]earch [F]iles" })
+	vim.keymap.set("n", "<leader>sf", function()
 		builtin.find_files({ find_command = broad_find_command() })
 	end, { desc = "[S]earch [F]iles (including ignored)" })
 	vim.keymap.set("n", "<leader>ss", builtin.builtin, { desc = "[S]earch [S]elect Telescope" })
@@ -490,8 +419,8 @@ do
 	vim.keymap.set({ "n", "v" }, "<leader>sW", function()
 		builtin.grep_string({ additional_args = broad_search_args })
 	end, { desc = "[S]earch current [W]ord (including ignored)" })
-	vim.keymap.set("n", "<leader>sg", builtin.live_grep, { desc = "[S]earch by [G]rep" })
-	vim.keymap.set("n", "<leader>sG", function()
+	vim.keymap.set("n", "<leader>sG", builtin.live_grep, { desc = "[S]earch by [G]rep" })
+	vim.keymap.set("n", "<leader>sg", function()
 		builtin.live_grep({ additional_args = broad_search_args })
 	end, { desc = "[S]earch by [G]rep (including ignored)" })
 	vim.keymap.set("n", "<leader>sd", builtin.diagnostics, { desc = "[S]earch [D]iagnostics" })
@@ -1044,8 +973,8 @@ do
 end
 
 do
-	-- Autopairs, including triple-quote handling, live in pairs.lua.
-	dofile(config_dir .. "/pairs.lua")
+	-- Autopairs, including triple-quote handling, live in modules/pairs.lua.
+	dofile(modules_dir .. "/pairs.lua")
 
 	-- vim.keymap.set("n", "<C-S-h>", "<C-w>H", { desc = "Move window to the left" })
 	vim.keymap.set("i", "<C-a>", "<C-o>$", { desc = "jump to end of line" })
@@ -1125,7 +1054,7 @@ do
 		end
 
 		vim.schedule(function() -- after the tree refreshes and selects the node
-			local winid = editor_window_or_split()
+			local winid = nav.editor_window_or_split()
 			if not winid or not vim.api.nvim_win_is_valid(winid) then
 				return
 			end
@@ -1145,7 +1074,7 @@ do
 				resize_window = false,
 				window_picker = {
 					enable = true,
-					picker = editor_window_or_split,
+					picker = nav.editor_window_or_split,
 				},
 			},
 		},
@@ -1384,7 +1313,7 @@ do
 			-- Let diffview finish opening before closing it (from outside its keymap dispatch).
 			vim.defer_fn(function()
 				diffview.close()
-				vim.api.nvim_set_current_win(editor_window_or_split())
+				vim.api.nvim_set_current_win(nav.editor_window_or_split())
 				vim.cmd.edit(vim.fn.fnameescape(path))
 				-- After BufWinEnter has refreshed mini.diff's buffer cache.
 				vim.schedule(function()

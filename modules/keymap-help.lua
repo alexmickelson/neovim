@@ -1,8 +1,13 @@
 local Module = {}
 
--- Add an entry here whenever a shortcut is worth remembering; descriptions
--- should say what the keys do, not just repeat their names.
-local keymap_help = {
+-- Shortcuts for mappings defined in init.lua itself, or by plugins it configures.
+local local_sections = {
+	{
+		title = "Quit",
+		items = {
+			{ keys = "<C-d>", desc = "Quit Neovim; refuses while a buffer has unsaved changes" },
+		},
+	},
 	{
 		title = "Surround",
 		items = {
@@ -16,6 +21,27 @@ local keymap_help = {
 		},
 	},
 }
+
+-- Lambdas, collected on open so modules loaded after setup() still appear.
+local sources = {}
+
+local function collect_sections()
+	local sections = { unpack(local_sections) }
+	for _, source in ipairs(sources) do
+		local ok, result = pcall(source)
+		if ok and type(result) == "table" then
+			vim.list_extend(sections, result)
+		elseif not ok then
+			vim.notify("keymap help: " .. tostring(result), vim.log.levels.WARN)
+		end
+	end
+	return sections
+end
+
+function Module.setup(opts)
+	sources = opts and opts.sources or {}
+	vim.keymap.set("n", "<leader>H", Module.toggle, { desc = "Show keymap help" })
+end
 
 local keymap_help_win
 local function close_keymap_help()
@@ -32,15 +58,17 @@ function Module.toggle()
 		return
 	end
 
+	local sections = collect_sections()
+
 	local key_width = 0
-	for _, section in ipairs(keymap_help) do
+	for _, section in ipairs(sections) do
 		for _, item in ipairs(section.items) do
 			key_width = math.max(key_width, vim.fn.strdisplaywidth(item.keys))
 		end
 	end
 
 	local lines = { "SHORTCUTS" }
-	for _, section in ipairs(keymap_help) do
+	for _, section in ipairs(sections) do
 		table.insert(lines, "")
 		table.insert(lines, section.title:upper())
 		for _, item in ipairs(section.items) do
@@ -79,7 +107,5 @@ function Module.toggle()
 		vim.keymap.set("n", key, close_keymap_help, { buffer = bufnr, silent = true, nowait = true })
 	end
 end
-
-vim.keymap.set("n", "<leader>H", Module.toggle, { desc = "Show keymap help" })
 
 return Module
