@@ -16,6 +16,10 @@ local function apply()
 		})
 		vim.cmd.colorscheme("tokyonight-night")
 	end
+
+	-- Some schemes (e.g. the matugen-generated one) set highlights directly
+	-- without firing ColorScheme, so let other UI modules know colors changed.
+	vim.api.nvim_exec_autocmds("User", { pattern = "ColorschemeApplied" })
 end
 
 function Module.setup()

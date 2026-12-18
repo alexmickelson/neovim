@@ -199,6 +199,9 @@ do
 	-- The colorscheme logic (system style following + hot-reload) lives in modules/colors.lua.
 	dofile(modules_dir .. "/colors.lua")
 
+	-- Dim the whole UI while Neovim's window is unfocused.
+	dofile(modules_dir .. "/focus-dim.lua").setup({ amount = 0.55 })
+
 	-- Highlight todo, notes, etc in comments
 	require("todo-comments").setup({ signs = false })
 	-- Show a small color swatch beside hex and CSS color values.
