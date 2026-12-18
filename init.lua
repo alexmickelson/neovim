@@ -90,6 +90,7 @@ do
 	vim.cmd([[
     command! -bang Q q<bang>
     command! -bang Qa qa<bang>
+    command! -bang W w<bang>
   ]])
 	-- :qa refuses if anything is unsaved, so this can't discard work.
 	vim.keymap.set("n", "<C-d>", "<cmd>qa<CR>", { desc = "Quit Neovim" })
